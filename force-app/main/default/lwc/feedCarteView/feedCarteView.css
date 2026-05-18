@@ -1,0 +1,9 @@
+.table-wrap {
+    overflow-x: auto;
+}
+
+.col-label {
+    width: 12rem;
+    min-width: 10rem;
+    font-weight: var(--slds-g-font-weight-7, 700);
+}

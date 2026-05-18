@@ -1,0 +1,59 @@
+<template>
+    <lightning-card title="カルテ（飼料）" icon-name="custom:custom63">
+        <template lwc:if={hasRecordId}>
+            <template lwc:if={errorMessage}>
+                <div class="slds-p-around_medium slds-text-color_error">{errorMessage}</div>
+            </template>
+            <template lwc:else>
+                <div class="table-wrap slds-p-horizontal_medium slds-p-bottom_medium">
+                    <table
+                        class="slds-table slds-table_cell-buffer slds-table_bordered slds-no-row-hover"
+                        aria-label="使用実績（肥育）"
+                    >
+                        <thead>
+                            <tr class="slds-line-height_reset">
+                                <th class="col-label" scope="col">
+                                    <div class="slds-truncate" title="使用実績（肥育）">
+                                        使用実績（肥育）
+                                    </div>
+                                </th>
+                                <th scope="col">
+                                    <div class="slds-truncate" title="人工乳前期">人工乳前期</div>
+                                </th>
+                                <th scope="col">
+                                    <div class="slds-truncate" title="人工乳後期">人工乳後期</div>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template for:each={metricRows} for:item="row">
+                                <tr key={row.id}>
+                                    <th
+                                        class="col-label"
+                                        data-label="使用実績（肥育）"
+                                        scope="row"
+                                    >
+                                        <div class="slds-truncate" title={row.label}>
+                                            {row.label}
+                                        </div>
+                                    </th>
+                                    <td data-label="人工乳前期">
+                                        <div class="slds-truncate">{row.pre}</div>
+                                    </td>
+                                    <td data-label="人工乳後期">
+                                        <div class="slds-truncate">{row.post}</div>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+        </template>
+        <template lwc:else>
+            <div class="slds-p-around_medium slds-text-color_weak">
+                レコードを開いて表示します。
+            </div>
+        </template>
+    </lightning-card>
+</template>

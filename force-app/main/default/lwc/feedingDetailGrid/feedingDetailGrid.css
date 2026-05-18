@@ -1,0 +1,31 @@
+.row-header-col {
+    width: 10rem;
+}
+
+.row-header {
+    width: 10rem;
+    vertical-align: middle;
+}
+
+.total-col-header {
+    width: 6.5rem;
+}
+
+.feeding-grid .numeric-cell {
+    text-align: right;
+}
+
+/* 転置後の合計列（数値行は太字・グレー、テキスト行は空セル） */
+.feeding-total-col {
+    background-color: var(--slds-g-color-neutral-base-95, #f3f3f3);
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.feeding-total-col_empty {
+    font-weight: 400;
+}
+
+.feeding-total-col.total-numeric {
+    font-variant-numeric: tabular-nums;
+}

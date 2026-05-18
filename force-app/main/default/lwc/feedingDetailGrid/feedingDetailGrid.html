@@ -1,0 +1,108 @@
+<template>
+    <lightning-card title="肥育明細" icon-name="custom:custom14">
+        <div class="slds-p-around_small">
+            <template if:false={hasRecordContext}>
+                <div class="slds-text-body_regular slds-text-color_weak">
+                    レコードページに配置すると表示されます。
+                </div>
+            </template>
+
+            <template if:true={hasRecordContext}>
+                <template if:true={loading}>
+                    <div class="slds-align_absolute-center slds-p-around_large">
+                        <lightning-spinner alternative-text="読み込み中" size="medium"></lightning-spinner>
+                    </div>
+                </template>
+
+                <template if:true={loadError}>
+                    <div class="slds-text-color_error slds-m-bottom_small">{loadError}</div>
+                </template>
+
+                <template if:false={loading}>
+                    <template if:false={loadError}>
+                    <div class="slds-table_edit_container slds-is-relative">
+                        <table
+                            class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout feeding-grid"
+                        >
+                            <thead>
+                                <tr class="slds-line-height_reset">
+                                    <th class="slds-text-title_caps row-header-col" scope="col">
+                                        <div class="slds-truncate" title="区分">区分</div>
+                                    </th>
+                                    <template for:each={periodHeaders} for:item="p">
+                                        <th key={p.key} class="slds-text-title_caps" scope="col">
+                                            <div class="slds-truncate" title={p.label}>{p.label}</div>
+                                        </th>
+                                    </template>
+                                    <th class="slds-text-title_caps total-col-header" scope="col">
+                                        <div class="slds-truncate" title="肥育合計">肥育合計</div>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template for:each={displayRows} for:item="row">
+                                    <tr key={row.key}>
+                                        <th class="slds-text-align_left row-header" scope="row">
+                                            <div class="slds-truncate" title={row.label}>{row.label}</div>
+                                        </th>
+                                        <template for:each={row.cells} for:item="cell">
+                                            <td key={cell.fieldApi} class={cell.tdClass}>
+                                                <template if:true={cell.isNumber}>
+                                                    <lightning-input
+                                                        variant="label-hidden"
+                                                        type="number"
+                                                        step={cell.step}
+                                                        value={cell.displayValue}
+                                                        data-field-api={cell.fieldApi}
+                                                        onchange={handleCellChange}
+                                                        aria-label={cell.ariaLabel}
+                                                    ></lightning-input>
+                                                </template>
+                                                <template if:false={cell.isNumber}>
+                                                    <lightning-input
+                                                        variant="label-hidden"
+                                                        type="text"
+                                                        value={cell.displayValue}
+                                                        data-field-api={cell.fieldApi}
+                                                        onchange={handleCellChange}
+                                                        aria-label={cell.ariaLabel}
+                                                    ></lightning-input>
+                                                </template>
+                                            </td>
+                                        </template>
+                                        <td class={row.totalTdClass}>
+                                            <template if:true={row.showTotalColumn}>
+                                                {row.totalFormatted}
+                                            </template>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="slds-m-top_small slds-grid slds-grid_align-spread">
+                        <div class="slds-text-body_small slds-text-color_weak">
+                            肥育合計列は画面表示用です（保存されません）。
+                        </div>
+                        <div>
+                            <lightning-button
+                                class="slds-m-right_x-small"
+                                label="取消"
+                                onclick={handleCancel}
+                                disabled={cancelDisabled}
+                            ></lightning-button>
+                            <lightning-button
+                                variant="brand"
+                                label="保存"
+                                onclick={handleSave}
+                                disabled={saveDisabled}
+                            ></lightning-button>
+                        </div>
+                    </div>
+                    </template>
+                </template>
+            </template>
+        </div>
+    </lightning-card>
+</template>
