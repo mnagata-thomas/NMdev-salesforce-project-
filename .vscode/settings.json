@@ -5,5 +5,14 @@
     "**/.sf": true,
     "**/.sfdx": true
   },
-  "xml.preferences.showSchemaDocumentationType": "none"
+  "xml.preferences.showSchemaDocumentationType": "none",
+  "workbench.colorCustomizations": {
+    "activityBar.background": "#1e5f3a",
+    "activityBar.foreground": "#ffffff",
+    "titleBar.activeBackground": "#1e5f3a",
+    "titleBar.activeForeground": "#ffffff",
+    "statusBar.background": "#1e5f3a",
+    "statusBar.foreground": "#ffffff"
+  },
+  "window.title": "[NM/dev] ${activeEditorShort}${separator}${rootName}"
 }
