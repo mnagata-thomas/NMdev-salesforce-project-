@@ -204,18 +204,30 @@ public class ChatterMigrationStep2Batch implements Database.Batchable<SObject>, 
             }
         }
 
-        // ===== ログ更新 =====
+        // ===== ログ更新（partial success 許可で1件失敗による全件ロールバックを防止）=====
         for (ChatterMigrationLog__c log : scope) {
             log.Step2Complete__c = true;
         }
-        update scope;
+        List<Database.SaveResult> logResults = Database.update(scope, false);
+        for (Integer i = 0; i < logResults.size(); i++) {
+            if (!logResults[i].isSuccess()) {
+                System.debug('Log update 失敗（Step2Complete）: '
+                    + logResults[i].getErrors()[0].getMessage()
+                    + ' | LogId: ' + scope[i].Id);
+            }
+        }
     }
 
     /**
-     * finish: Step2完了 → Step3Batchを自動起動
+     * finish: Step2完了 → Step3Batchを自動起動。
+     * 失敗してもSchedulerのセルフヒーリングで次サイクルに拾われるので例外は握りつぶす。
      */
     public void finish(Database.BatchableContext bc) {
         System.debug('=== Step2 完了 → Step3 起動 ===');
-        Database.executeBatch(new ChatterMigrationStep3Batch(sourceAccountIds), 200);
+        try {
+            Database.executeBatch(new ChatterMigrationStep3Batch(sourceAccountIds), 200);
+        } catch (Exception e) {
+            System.debug('Step3 起動失敗（Schedulerが次回拾います）: ' + e.getMessage());
+        }
     }
 }

@@ -65,6 +65,11 @@ public class ChatterMigrationStep1Batch implements Database.Batchable<SObject>, 
 
     /**
      * start: 対象FeedItemを取得（TrackedChange, CreateRecordEvent除外）
+     *
+     * 注: 冪等性ガードは execute 内で行う。
+     * SOQL 側で「既存Log にあるFeedItemを除外」したいが、FeedItemId__c が
+     * テキスト型のためサブクエリでの除外ができない。代替として、execute内で
+     * 既存ログ Map と照合してスキップする。
      */
     public Database.QueryLocator start(Database.BatchableContext bc) {
         return Database.getQueryLocator([
@@ -79,14 +84,39 @@ public class ChatterMigrationStep1Batch implements Database.Batchable<SObject>, 
     /**
      * execute: FeedItemをDMLで新規作成し、ログを記録する。
      * CreatedById・CreatedDateを元の値で設定する。
+     *
+     * 【冪等性ガード】
+     * 既に ChatterMigrationLog__c に登録済みの旧FeedItem は重複登録を避けるため
+     * スキップする（Scheduler のセルフヒーリング等で同じAccountが2回拾われても
+     * 重複FeedItemを生成しないため）。
      */
     public void execute(Database.BatchableContext bc, List<FeedItem> scope) {
+
+        // === 冪等性ガード: 既存ログにある旧FeedItemIdを抽出 ===
+        Set<String> scopeOldIds = new Set<String>();
+        for (FeedItem fi : scope) scopeOldIds.add(String.valueOf(fi.Id));
+
+        Set<String> alreadyMigratedIds = new Set<String>();
+        for (ChatterMigrationLog__c existing : [
+            SELECT FeedItemId__c
+            FROM ChatterMigrationLog__c
+            WHERE FeedItemId__c IN :scopeOldIds
+              AND RolledBack__c = false
+        ]) {
+            alreadyMigratedIds.add(existing.FeedItemId__c);
+        }
 
         List<FeedItem> newFeedItems = new List<FeedItem>();
         // 新FeedItemのインデックス → 旧FeedItem のマッピング（ログ用）
         List<FeedItem> oldFeedItemsOrdered = new List<FeedItem>();
 
         for (FeedItem oldFi : scope) {
+            // 既に移行済みならスキップ
+            if (alreadyMigratedIds.contains(String.valueOf(oldFi.Id))) {
+                System.debug('冪等性ガード: 既存ログあり → スキップ OldId=' + oldFi.Id);
+                continue;
+            }
+
             Id targetId = sourceToTargetMap.get(oldFi.ParentId);
             if (targetId == null) continue;
 
@@ -132,15 +162,21 @@ public class ChatterMigrationStep1Batch implements Database.Batchable<SObject>, 
         }
 
         if (!logs.isEmpty()) {
-            insert logs;
+            // partial=false で部分成功許可（1件失敗で全件ロールバックを避ける）
+            Database.insert(logs, false);
         }
     }
 
     /**
-     * finish: Step1完了 → Step2Batchを自動起動
+     * finish: Step1完了 → Step2Batchを自動起動。
+     * 失敗してもSchedulerのセルフヒーリングで次サイクルに拾われるので例外は握りつぶす。
      */
     public void finish(Database.BatchableContext bc) {
         System.debug('=== Step1 完了 → Step2 起動 ===');
-        Database.executeBatch(new ChatterMigrationStep2Batch(sourceAccountIds), 50);
+        try {
+            Database.executeBatch(new ChatterMigrationStep2Batch(sourceAccountIds), 50);
+        } catch (Exception e) {
+            System.debug('Step2 起動失敗（Schedulerが次回拾います）: ' + e.getMessage());
+        }
     }
 }

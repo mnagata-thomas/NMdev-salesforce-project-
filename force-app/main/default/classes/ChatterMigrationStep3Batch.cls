@@ -57,15 +57,27 @@ public class ChatterMigrationStep3Batch implements Database.Batchable<SObject>, 
             }
         }
 
-        // ログ更新
+        // ログ更新（partial success 許可で1件失敗による全件ロールバックを防止）
         for (ChatterMigrationLog__c log : scope) {
             log.Step3Complete__c = true;
         }
-        update scope;
+        List<Database.SaveResult> logResults = Database.update(scope, false);
+        for (Integer i = 0; i < logResults.size(); i++) {
+            if (!logResults[i].isSuccess()) {
+                System.debug('Log update 失敗（Step3Complete）: '
+                    + logResults[i].getErrors()[0].getMessage()
+                    + ' | LogId: ' + scope[i].Id);
+            }
+        }
     }
 
     /**
-     * finish: 完了フラグ設定 → 1分後にSchedulerを再登録
+     * finish: 完了フラグ設定 → 1分後にSchedulerを再登録。
+     *
+     * 【最重要】Account 更新を partial=false で行う。
+     * 1件でも失敗（バリデーション、レコードロック等）でロールバックすると
+     * ChatterMigrated__c=false のままになり、Scheduler が同じAccountを
+     * 次サイクルで再ピックする無限ループに陥る。これを物理的に防止する。
      */
     public void finish(Database.BatchableContext bc) {
 
@@ -81,13 +93,25 @@ public class ChatterMigrationStep3Batch implements Database.Batchable<SObject>, 
         }
 
         if (!accountsToUpdate.isEmpty()) {
-            update accountsToUpdate;
+            // partial=false: 1件失敗でも他Accountは確実に完了フラグを立てる
+            List<Database.SaveResult> accResults = Database.update(accountsToUpdate, false);
+            for (Integer i = 0; i < accResults.size(); i++) {
+                if (!accResults[i].isSuccess()) {
+                    System.debug('Account.ChatterMigrated__c 更新失敗（次サイクルで再試行）: '
+                        + accResults[i].getErrors()[0].getMessage()
+                        + ' | AccountId: ' + accountsToUpdate[i].Id);
+                }
+            }
         }
 
         System.debug('=== Step3 完了 → ChatterMigrated__c 設定済み ===');
 
         // 1分後にSchedulerを再登録（次の対象をチェック）
-        ChatterMigrationScheduler.scheduleNext();
-        System.debug('=== 1分後にScheduler再登録 ===');
+        try {
+            ChatterMigrationScheduler.scheduleNext();
+            System.debug('=== 1分後にScheduler再登録 ===');
+        } catch (Exception e) {
+            System.debug('Scheduler 再登録失敗: ' + e.getMessage());
+        }
     }
 }
