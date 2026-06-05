@@ -1,0 +1,199 @@
+<template>
+    <lightning-card title="活動一覧" icon-name="standard:event">
+        <div slot="actions" class="slds-grid slds-grid_vertical-align-center">
+            <span class="slds-text-body_small slds-text-color_weak slds-m-right_small">
+                {rowCount} 件
+            </span>
+            <lightning-button
+                label="保存"
+                variant="brand"
+                icon-name="utility:save"
+                onclick={handleSave}
+                disabled={saveDisabled}
+                class="slds-m-right_xx-small"
+            ></lightning-button>
+            <lightning-button
+                label="変更を破棄"
+                variant="neutral"
+                onclick={handleCancelAll}
+                disabled={saveDisabled}
+            ></lightning-button>
+        </div>
+
+        <!-- フィルタ行 -->
+        <div class="slds-p-horizontal_small slds-p-bottom_x-small">
+            <div class="slds-grid slds-grid_vertical-align-end slds-wrap slds-gutters_x-small">
+                <div class="slds-col filter-owner">
+                    <c-nissin-typeahead
+                        label="報告者"
+                        placeholder="氏名で絞り込み"
+                        value={selectedOwnerId}
+                        options={userOptions}
+                        onselect={handleOwnerSelect}
+                    ></c-nissin-typeahead>
+                </div>
+                <template lwc:if={hideAccountFilter}></template>
+                <template lwc:else>
+                    <div class="slds-col filter-account">
+                        <c-nissin-typeahead
+                            label="取引先名"
+                            placeholder="取引先名で絞り込み"
+                            value={selectedAccountId}
+                            options={accountOptions}
+                            onselect={handleAccountSelect}
+                        ></c-nissin-typeahead>
+                    </div>
+                </template>
+                <div class="slds-col filter-branch">
+                    <c-nissin-typeahead
+                        label="支店"
+                        placeholder="支店で絞り込み"
+                        value={selectedBranch}
+                        options={branchOptions}
+                        onselect={handleBranchSelect}
+                    ></c-nissin-typeahead>
+                </div>
+                <div class="slds-col filter-date">
+                    <lightning-input
+                        type="date"
+                        label="開始日"
+                        value={startDate}
+                        onchange={handleStartChange}
+                    ></lightning-input>
+                </div>
+                <div class="slds-col filter-date">
+                    <lightning-input
+                        type="date"
+                        label="終了日"
+                        value={endDate}
+                        onchange={handleEndChange}
+                    ></lightning-input>
+                </div>
+                <div class="slds-col slds-grow-none slds-p-bottom_xx-small">
+                    <lightning-button
+                        label="フィルタ解除"
+                        variant="neutral"
+                        onclick={handleClearFilter}
+                        class="slds-m-right_x-small"
+                    ></lightning-button>
+                    <lightning-button
+                        label="更新"
+                        icon-name="utility:refresh"
+                        variant="brand-outline"
+                        onclick={handleRefresh}
+                    ></lightning-button>
+                </div>
+            </div>
+        </div>
+
+        <template lwc:if={isLoading}>
+            <lightning-spinner alternative-text="読み込み中" size="small"></lightning-spinner>
+        </template>
+
+        <!-- テーブル -->
+        <template lwc:if={hasRows}>
+            <div class="event-grid-wrapper">
+                <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-table_fixed-layout">
+                    <thead>
+                        <tr class="slds-line-height_reset">
+                            <th class="col-owner" scope="col"><div class="slds-truncate" title="報告者">報告者</div></th>
+                            <th class="col-date" scope="col"><div class="slds-truncate" title="日付">日付</div></th>
+                            <th class="col-account" scope="col"><div class="slds-truncate" title="取引先名">取引先名</div></th>
+                            <th class="col-subject" scope="col"><div class="slds-truncate" title="件名">件名</div></th>
+                            <th class="col-who" scope="col"><div class="slds-truncate" title="面談者">面談者</div></th>
+                            <th scope="col"><div class="slds-truncate" title="内容(全文)">内容(全文)</div></th>
+                            <th class="col-action" scope="col"><div class="slds-truncate" title="操作">操作</div></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template for:each={rows} for:item="row">
+                            <tr key={row.id} class={row.rowClass}>
+                                <td data-label="報告者">
+                                    <a href={row.ownerUrl} class="slds-truncate" title={row.ownerName}>{row.ownerName}</a>
+                                </td>
+
+                                <!-- 日付 -->
+                                <td data-label="日付">
+                                    <template lwc:if={row.isEditing}>
+                                        <lightning-input
+                                            type="date"
+                                            variant="label-hidden"
+                                            value={row.activityDate}
+                                            data-id={row.id}
+                                            data-field="activityDate"
+                                            onchange={handleFieldChange}
+                                        ></lightning-input>
+                                    </template>
+                                    <template lwc:else>
+                                        <div class="slds-truncate" title={row.displayDate}>{row.displayDate}</div>
+                                    </template>
+                                </td>
+
+                                <td data-label="取引先名">
+                                    <a href={row.accountUrl} class="slds-truncate" title={row.accountName}>{row.accountName}</a>
+                                </td>
+                                <td data-label="件名">
+                                    <a href={row.recordUrl} class="slds-truncate" title={row.subject}>{row.subject}</a>
+                                </td>
+                                <td data-label="面談者"><div class="slds-truncate" title={row.whoName}>{row.whoName}</div></td>
+
+                                <!-- 内容(全文) -->
+                                <td data-label="内容(全文)" class="cell-description">
+                                    <template lwc:if={row.isEditing}>
+                                        <lightning-textarea
+                                            variant="label-hidden"
+                                            value={row.description}
+                                            data-id={row.id}
+                                            data-field="description"
+                                            onchange={handleFieldChange}
+                                        ></lightning-textarea>
+                                    </template>
+                                    <template lwc:else>
+                                        <div class="desc-text">{row.shownDescription}</div>
+                                        <template lwc:if={row.showToggle}>
+                                            <button
+                                                type="button"
+                                                class="slds-button slds-button_reset desc-toggle"
+                                                data-id={row.id}
+                                                onclick={handleToggleExpand}
+                                            >{row.toggleLabel}</button>
+                                        </template>
+                                    </template>
+                                </td>
+
+                                <!-- 操作 -->
+                                <td data-label="操作">
+                                    <template lwc:if={row.isEditing}>
+                                        <lightning-button-icon
+                                            icon-name="utility:close"
+                                            variant="bare"
+                                            alternative-text="編集を取消"
+                                            title="この行の編集を取消"
+                                            data-id={row.id}
+                                            onclick={handleCancelRow}
+                                        ></lightning-button-icon>
+                                    </template>
+                                    <template lwc:else>
+                                        <lightning-button-icon
+                                            icon-name="utility:edit"
+                                            variant="bare"
+                                            alternative-text="編集"
+                                            title="この行を編集"
+                                            data-id={row.id}
+                                            onclick={handleEditRow}
+                                        ></lightning-button-icon>
+                                    </template>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </template>
+        <template lwc:else>
+            <div class="slds-p-around_medium slds-text-align_center slds-text-color_weak">
+                条件に一致する活動がありません。
+            </div>
+        </template>
+    </lightning-card>
+</template>

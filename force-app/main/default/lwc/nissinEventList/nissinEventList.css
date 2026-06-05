@@ -1,0 +1,61 @@
+.event-grid-wrapper {
+    max-height: 70vh;
+    overflow: auto;
+}
+
+/* フィルタ列の横幅配分: 取引先名を広く、日付を狭く */
+.filter-owner {
+    flex-grow: 1;
+}
+.filter-account {
+    flex-grow: 1.6;
+}
+.filter-branch {
+    flex-grow: 1;
+}
+.filter-date {
+    flex-grow: 0.8;
+}
+
+/* 列幅（fixed-layout 用の目安） */
+.col-owner {
+    width: 110px;
+}
+.col-date {
+    width: 120px;
+}
+.col-account {
+    width: 200px;
+}
+.col-subject {
+    width: 130px;
+}
+.col-who {
+    width: 130px;
+}
+.col-loc {
+    width: 140px;
+}
+.col-action {
+    width: 70px;
+}
+
+/* 内容(全文)セル */
+.cell-description {
+    white-space: normal;
+    word-break: break-word;
+}
+
+.desc-text {
+    white-space: pre-wrap;
+}
+
+.desc-toggle {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: #0176d3;
+}
+
+.is-editing {
+    background-color: #f3f9ff;
+}
