@@ -106,6 +106,10 @@
                 <behavior>Edit</behavior>
                 <field>ImageOverflow__c</field>
             </layoutItems>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>ActComment__c</field>
+            </layoutItems>
         </layoutColumns>
         <layoutColumns>
             <layoutItems>
