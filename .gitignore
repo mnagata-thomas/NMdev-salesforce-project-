@@ -57,3 +57,10 @@ prod_chatter_notify/
 
 # 検証用の匿名Apexスクラッチ
 /*.apex
+# 組織スナップショット(観測用)
+staging_current_prerefresh_20260821/
+staging_inventory/
+prod_current/
+retrieved_check/
+tmp_sandbox_check/
+dev_snapshot/
