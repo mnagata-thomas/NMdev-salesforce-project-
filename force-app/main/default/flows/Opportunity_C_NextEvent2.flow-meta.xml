@@ -1382,7 +1382,7 @@
         <defaultConnectorLabel>デフォルトの結果</defaultConnectorLabel>
         <rules>
             <name>IsChanged</name>
-            <conditionLogic>and</conditionLogic>
+            <conditionLogic>(1 OR 3) AND 2</conditionLogic>
             <conditions>
                 <leftValueReference>$Record.Description</leftValueReference>
                 <operator>IsChanged</operator>
@@ -1395,6 +1395,13 @@
                 <operator>Contains</operator>
                 <rightValue>
                     <elementReference>$User.Id</elementReference>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$Record.FeedType__c</leftValueReference>
+                <operator>IsChanged</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
                 </rightValue>
             </conditions>
             <connector>
@@ -1669,7 +1676,7 @@
             <label>必要</label>
         </rules>
     </decisions>
-    <description>0408永田検証用</description>
+    <description>レコードタイプ廃止対応用</description>
     <environments>Default</environments>
     <formulas>
         <name>ActivityStartDay</name>
@@ -2414,7 +2421,7 @@
             <targetReference>DisicionChatterId</targetReference>
         </connector>
         <filterLogic
-    >( 1 AND 2 AND ( 3 OR 4 ) AND 5 ) OR ( 6 AND 7)</filterLogic>
+    >( 1 AND 2 AND ( 3 OR 4 ) AND 5 AND 8 ) OR ( 6 AND ( 7 OR 9 )  AND 8 )</filterLogic>
         <filters>
             <field>CopyFlag__c</field>
             <operator>EqualTo</operator>
@@ -2459,6 +2466,20 @@
         </filters>
         <filters>
             <field>Description</field>
+            <operator>IsChanged</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <filters>
+            <field>MemoFlg__c</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>false</booleanValue>
+            </value>
+        </filters>
+        <filters>
+            <field>FeedType__c</field>
             <operator>IsChanged</operator>
             <value>
                 <booleanValue>true</booleanValue>

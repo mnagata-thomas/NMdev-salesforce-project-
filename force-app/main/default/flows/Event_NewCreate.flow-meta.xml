@@ -1930,13 +1930,13 @@
     </formulas>
     <formulas>
         <description
-    >ユーザーの所属から畜種選択(FeedType__c)を判定する（旧レコードタイプ判定の代替）</description>
+    >ユーザーの部署(DepartmentList__c)から畜種選択(FeedType__c)を判定する（旧レコードタイプ判定の代替。畜産担当→畜産／大動物担当→大動物／それ以外→空欄）</description>
         <name>FeedTypeFromAffiliation</name>
         <dataType>String</dataType>
-        <expression
-    >IF(CONTAINS(TEXT({!$User.Affiliation__c}), &quot;大動物&quot;), &quot;大動物&quot;,
-  IF(CONTAINS(TEXT({!$User.Affiliation__c}), &quot;畜産&quot;), &quot;畜産&quot;, &quot;下書き&quot;)
-)</expression>
+        <expression>CASE(TEXT({!$User.DepartmentList__c}),
+  &quot;畜産担当&quot;, &quot;畜産&quot;,
+  &quot;大動物担当&quot;, &quot;大動物&quot;,
+  &quot;&quot;)</expression>
     </formulas>
     <interviewLabel>【行動】新規作成 {!$Flow.CurrentDateTime}</interviewLabel>
     <label>【行動】新規一括作成</label>
