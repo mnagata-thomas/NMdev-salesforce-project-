@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RollbackError__c</fullName>
+    <description
+  >ロールバックが失敗した理由。値が入っているレコードは未ロールバックのまま残るため、再実行の対象になる。</description>
+    <externalId>false</externalId>
+    <inlineHelpText
+  >ロールバックが失敗した理由。入っている場合は未ロールバックのまま残っている。</inlineHelpText>
+    <label>ロールバックエラー</label>
+    <length>255</length>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

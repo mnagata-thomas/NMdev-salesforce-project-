@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>ChatterMigrationTarget__c</fullName>
+    <description
+  >Chatter移行の「移行元（セカンダリ）候補」であることを表す数式。マージCRMコードが入っていて、かつそれが自分のCRMコードと異なる取引先が対象になる。ChatterMigrationScheduler の候補抽出SOQLがこの項目で絞り込む。従来は MergeCRM__c != null だけで絞っていたため、自分指し（マージ先として確定済み）のプライマリまで候補枠1000件を消費していた。</description>
+    <formula>AND(
+  NOT(ISBLANK(MergeCRM__c)),
+  MergeCRM__c &lt;&gt; CrmCode__c
+)</formula>
+    <inlineHelpText
+  >マージCRMコードが自分以外を指している（＝Chatter移行の移行元になる）場合にTRUEになる。</inlineHelpText>
+    <label>Chatter移行対象</label>
+    <type>Checkbox</type>
+</CustomField>

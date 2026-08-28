@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<FlowDefinition xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description
+  >【R2】カウンタを「+1の加算」で更新していたフローを非活性化する。activeVersionNumber を 0 にすることが Metadata API での非活性化の手段である。フロー本体（.flow-meta.xml）の status を Draft にしても新しい Draft バージョンが増えるだけで、既存の有効バージョンは有効なまま残る（2026-08-28 に NMfeed.dev で実測）。</description>
+    <activeVersionNumber>0</activeVersionNumber>
+</FlowDefinition>

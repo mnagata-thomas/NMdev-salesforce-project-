@@ -11,224 +11,482 @@
  */
 @isTest
 private class ChatterMigrationSchedulerTest {
+  /**
+   * セルフヒーリング: Step1完了/Step2未完了のLogがある状態で Scheduler を呼ぶと、
+   * Step2Batch が起動されること。
+   */
+  @isTest
+  static void testSelfHealingTriggersStep2() {
+    // === セットアップ: Step1完了/Step2未完了のLog ===
+    Account accA = new Account(Name = 'Primary A');
+    insert accA;
+    accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    // プライマリAは自分自身を指す MergeCRM__c をセット (= マージ先確定)
+    accA.MergeCRM__c = accA.CrmCode__c;
+    update accA;
 
-    /**
-     * セルフヒーリング: Step1完了/Step2未完了のLogがある状態で Scheduler を呼ぶと、
-     * Step2Batch が起動されること。
-     */
-    @isTest
-    static void testSelfHealingTriggersStep2() {
-        // === セットアップ: Step1完了/Step2未完了のLog ===
-        Account accA = new Account(Name = 'Primary A');
-        insert accA;
-        accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    Account accB = new Account(
+      Name = 'NonPrimary B',
+      MergeCRM__c = accA.CrmCode__c
+    );
+    insert accB;
 
-        Account accB = new Account(Name = 'NonPrimary B', MergeCRM__c = accA.CrmCode__c);
-        insert accB;
+    FeedItem oldFi = new FeedItem(
+      ParentId = accB.Id,
+      Body = 'Old',
+      Type = 'TextPost'
+    );
+    insert oldFi;
+    FeedItem newFi = new FeedItem(
+      ParentId = accA.Id,
+      Body = 'Old',
+      Type = 'TextPost'
+    );
+    insert newFi;
 
-        FeedItem oldFi = new FeedItem(ParentId = accB.Id, Body = 'Old', Type = 'TextPost');
-        insert oldFi;
-        FeedItem newFi = new FeedItem(ParentId = accA.Id, Body = 'Old', Type = 'TextPost');
-        insert newFi;
+    insert new ChatterMigrationLog__c(
+      FeedItemId__c = oldFi.Id,
+      NewFeedItemId__c = newFi.Id,
+      SourceAccount__c = accB.Id,
+      TargetAccount__c = accA.Id,
+      Step1Complete__c = true,
+      Step2Complete__c = false, // ← Step2未完了
+      Step3Complete__c = false,
+      RolledBack__c = false
+    );
 
-        insert new ChatterMigrationLog__c(
-            FeedItemId__c    = oldFi.Id,
-            NewFeedItemId__c = newFi.Id,
-            SourceAccount__c = accB.Id,
-            TargetAccount__c = accA.Id,
-            Step1Complete__c = true,
-            Step2Complete__c = false,  // ← Step2未完了
-            Step3Complete__c = false,
-            RolledBack__c    = false
-        );
+    // === 実行 ===
+    Test.startTest();
+    new ChatterMigrationScheduler().execute(null);
+    Test.stopTest();
 
-        // === 実行 ===
-        Test.startTest();
-        new ChatterMigrationScheduler().execute(null);
-        Test.stopTest();
+    // === 検証: Step2Batch が起動されたこと ===
+    List<AsyncApexJob> jobs = [
+      SELECT Id, ApexClass.Name, Status
+      FROM AsyncApexJob
+      WHERE
+        ApexClass.Name = 'ChatterMigrationStep2Batch'
+        AND JobType = 'BatchApex'
+    ];
+    System.assert(
+      jobs.size() > 0,
+      'Step1完了/Step2未完了Logがあれば Step2Batch が起動されるべき'
+    );
+  }
 
-        // === 検証: Step2Batch が起動されたこと ===
-        List<AsyncApexJob> jobs = [
-            SELECT Id, ApexClass.Name, Status
-            FROM AsyncApexJob
-            WHERE ApexClass.Name = 'ChatterMigrationStep2Batch'
-              AND JobType = 'BatchApex'
-        ];
-        System.assert(jobs.size() > 0,
-            'Step1完了/Step2未完了Logがあれば Step2Batch が起動されるべき');
-    }
+  /**
+   * セルフヒーリング: Step2完了/Step3未完了のLogがある状態で Scheduler を呼ぶと、
+   * Step3Batch が起動されること。
+   */
+  @isTest
+  static void testSelfHealingTriggersStep3() {
+    // === セットアップ ===
+    Account accA = new Account(Name = 'Primary A');
+    insert accA;
+    accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    // プライマリAは自分自身を指す MergeCRM__c をセット (= マージ先確定)
+    accA.MergeCRM__c = accA.CrmCode__c;
+    update accA;
 
-    /**
-     * セルフヒーリング: Step2完了/Step3未完了のLogがある状態で Scheduler を呼ぶと、
-     * Step3Batch が起動されること。
-     */
-    @isTest
-    static void testSelfHealingTriggersStep3() {
-        // === セットアップ ===
-        Account accA = new Account(Name = 'Primary A');
-        insert accA;
-        accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    Account accB = new Account(
+      Name = 'NonPrimary B',
+      MergeCRM__c = accA.CrmCode__c
+    );
+    insert accB;
 
-        Account accB = new Account(Name = 'NonPrimary B', MergeCRM__c = accA.CrmCode__c);
-        insert accB;
+    FeedItem oldFi = new FeedItem(
+      ParentId = accB.Id,
+      Body = 'Old',
+      Type = 'TextPost'
+    );
+    insert oldFi;
+    FeedItem newFi = new FeedItem(
+      ParentId = accA.Id,
+      Body = 'Old',
+      Type = 'TextPost'
+    );
+    insert newFi;
 
-        FeedItem oldFi = new FeedItem(ParentId = accB.Id, Body = 'Old', Type = 'TextPost');
-        insert oldFi;
-        FeedItem newFi = new FeedItem(ParentId = accA.Id, Body = 'Old', Type = 'TextPost');
-        insert newFi;
+    insert new ChatterMigrationLog__c(
+      FeedItemId__c = oldFi.Id,
+      NewFeedItemId__c = newFi.Id,
+      SourceAccount__c = accB.Id,
+      TargetAccount__c = accA.Id,
+      Step1Complete__c = true,
+      Step2Complete__c = true, // ← Step2完了
+      Step3Complete__c = false, // ← Step3未完了
+      RolledBack__c = false
+    );
 
-        insert new ChatterMigrationLog__c(
-            FeedItemId__c    = oldFi.Id,
-            NewFeedItemId__c = newFi.Id,
-            SourceAccount__c = accB.Id,
-            TargetAccount__c = accA.Id,
-            Step1Complete__c = true,
-            Step2Complete__c = true,   // ← Step2完了
-            Step3Complete__c = false,  // ← Step3未完了
-            RolledBack__c    = false
-        );
+    // === 実行 ===
+    Test.startTest();
+    new ChatterMigrationScheduler().execute(null);
+    Test.stopTest();
 
-        // === 実行 ===
-        Test.startTest();
-        new ChatterMigrationScheduler().execute(null);
-        Test.stopTest();
+    // === 検証: Step3Batch が起動されたこと ===
+    List<AsyncApexJob> jobs = [
+      SELECT Id, ApexClass.Name
+      FROM AsyncApexJob
+      WHERE
+        ApexClass.Name = 'ChatterMigrationStep3Batch'
+        AND JobType = 'BatchApex'
+    ];
+    System.assert(
+      jobs.size() > 0,
+      'Step2完了/Step3未完了Logがあれば Step3Batch が起動されるべき'
+    );
+  }
 
-        // === 検証: Step3Batch が起動されたこと ===
-        List<AsyncApexJob> jobs = [
-            SELECT Id, ApexClass.Name
-            FROM AsyncApexJob
-            WHERE ApexClass.Name = 'ChatterMigrationStep3Batch'
-              AND JobType = 'BatchApex'
-        ];
-        System.assert(jobs.size() > 0,
-            'Step2完了/Step3未完了Logがあれば Step3Batch が起動されるべき');
-    }
+  /**
+   * 新規対象検出: 未完了Logが無く、未移行Accountだけがあれば Step1Batch が起動される。
+   */
+  @isTest
+  static void testNewTargetTriggersStep1() {
+    Account accA = new Account(Name = 'Primary A');
+    insert accA;
+    accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    // プライマリAは自分自身を指す MergeCRM__c をセット (= マージ先確定)
+    accA.MergeCRM__c = accA.CrmCode__c;
+    update accA;
 
-    /**
-     * 新規対象検出: 未完了Logが無く、未移行Accountだけがあれば Step1Batch が起動される。
-     */
-    @isTest
-    static void testNewTargetTriggersStep1() {
-        Account accA = new Account(Name = 'Primary A');
-        insert accA;
-        accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    Account accB = new Account(
+      Name = 'NonPrimary B',
+      MergeCRM__c = accA.CrmCode__c
+    );
+    insert accB;
 
-        Account accB = new Account(Name = 'NonPrimary B', MergeCRM__c = accA.CrmCode__c);
-        insert accB;
+    FeedItem fi = new FeedItem(
+      ParentId = accB.Id,
+      Body = 'Test',
+      Type = 'TextPost'
+    );
+    insert fi;
 
-        FeedItem fi = new FeedItem(ParentId = accB.Id, Body = 'Test', Type = 'TextPost');
-        insert fi;
+    Test.startTest();
+    new ChatterMigrationScheduler().execute(null);
+    Test.stopTest();
 
-        Test.startTest();
-        new ChatterMigrationScheduler().execute(null);
-        Test.stopTest();
+    List<AsyncApexJob> jobs = [
+      SELECT Id, ApexClass.Name
+      FROM AsyncApexJob
+      WHERE
+        ApexClass.Name = 'ChatterMigrationStep1Batch'
+        AND JobType = 'BatchApex'
+    ];
+    System.assert(
+      jobs.size() > 0,
+      '未移行Accountがあれば Step1Batch が起動されるべき'
+    );
+  }
 
-        List<AsyncApexJob> jobs = [
-            SELECT Id, ApexClass.Name
-            FROM AsyncApexJob
-            WHERE ApexClass.Name = 'ChatterMigrationStep1Batch'
-              AND JobType = 'BatchApex'
-        ];
-        System.assert(jobs.size() > 0,
-            '未移行Accountがあれば Step1Batch が起動されるべき');
-    }
+  /**
+   * 対象なし: 何も対象が無ければバッチは起動されない（Schedulerの再登録のみ）。
+   */
+  @isTest
+  static void testNoTargetSkipsBatch() {
+    // 何もセットアップしない（対象Account無し、Log無し）
 
-    /**
-     * 対象なし: 何も対象が無ければバッチは起動されない（Schedulerの再登録のみ）。
-     */
-    @isTest
-    static void testNoTargetSkipsBatch() {
-        // 何もセットアップしない（対象Account無し、Log無し）
+    Test.startTest();
+    new ChatterMigrationScheduler().execute(null);
+    Test.stopTest();
 
-        Test.startTest();
-        new ChatterMigrationScheduler().execute(null);
-        Test.stopTest();
+    List<AsyncApexJob> batchJobs = [
+      SELECT Id
+      FROM AsyncApexJob
+      WHERE
+        ApexClass.Name LIKE 'ChatterMigrationStep%'
+        AND JobType = 'BatchApex'
+    ];
+    System.assertEquals(
+      0,
+      batchJobs.size(),
+      '対象なしの場合バッチは起動されないべき'
+    );
+  }
 
-        List<AsyncApexJob> batchJobs = [
-            SELECT Id FROM AsyncApexJob
-            WHERE ApexClass.Name LIKE 'ChatterMigrationStep%'
-              AND JobType = 'BatchApex'
-        ];
-        System.assertEquals(0, batchJobs.size(),
-            '対象なしの場合バッチは起動されないべき');
-    }
+  /**
+   * ジョブ重複防止: scheduleNext を連続で呼んでも CronTrigger は常に1つだけ存在する。
+   * （同名 ChatterMigration_Main の物理的一意制約を検証）
+   */
+  @isTest
+  static void testScheduleNextPreventsDuplication() {
+    Test.startTest();
+    ChatterMigrationScheduler.scheduleNext();
+    ChatterMigrationScheduler.scheduleNext();
+    ChatterMigrationScheduler.scheduleNext();
+    Test.stopTest();
 
-    /**
-     * ジョブ重複防止: scheduleNext を連続で呼んでも CronTrigger は常に1つだけ存在する。
-     * （同名 ChatterMigration_Main の物理的一意制約を検証）
-     */
-    @isTest
-    static void testScheduleNextPreventsDuplication() {
-        Test.startTest();
-        ChatterMigrationScheduler.scheduleNext();
-        ChatterMigrationScheduler.scheduleNext();
-        ChatterMigrationScheduler.scheduleNext();
-        Test.stopTest();
+    List<CronTrigger> jobs = [
+      SELECT Id, CronJobDetail.Name
+      FROM CronTrigger
+      WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
+    ];
+    System.assertEquals(
+      1,
+      jobs.size(),
+      'scheduleNext を複数回呼んでも ChatterMigration 系ジョブは1つだけ'
+    );
+    System.assertEquals(
+      ChatterMigrationScheduler.JOB_NAME,
+      jobs[0].CronJobDetail.Name,
+      'ジョブ名は JOB_NAME 定数で固定'
+    );
+  }
 
-        List<CronTrigger> jobs = [
-            SELECT Id, CronJobDetail.Name
-            FROM CronTrigger
-            WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
-        ];
-        System.assertEquals(1, jobs.size(),
-            'scheduleNext を複数回呼んでも ChatterMigration 系ジョブは1つだけ');
-        System.assertEquals(ChatterMigrationScheduler.JOB_NAME,
-            jobs[0].CronJobDetail.Name,
-            'ジョブ名は JOB_NAME 定数で固定');
-    }
+  /**
+   * startNow / stopAll の動作確認。
+   */
+  @isTest
+  static void testStartNowAndStopAll() {
+    Test.startTest();
+    ChatterMigrationScheduler.startNow();
 
-    /**
-     * startNow / stopAll の動作確認。
-     */
-    @isTest
-    static void testStartNowAndStopAll() {
-        Test.startTest();
-        ChatterMigrationScheduler.startNow();
+    Integer afterStart = [
+      SELECT COUNT()
+      FROM CronTrigger
+      WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
+    ];
+    System.assertEquals(1, afterStart, 'startNow 後にジョブが1つ存在');
 
-        Integer afterStart = [
-            SELECT COUNT() FROM CronTrigger
-            WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
-        ];
-        System.assertEquals(1, afterStart, 'startNow 後にジョブが1つ存在');
+    ChatterMigrationScheduler.stopAll();
 
-        ChatterMigrationScheduler.stopAll();
+    Integer afterStop = [
+      SELECT COUNT()
+      FROM CronTrigger
+      WHERE
+        CronJobDetail.Name LIKE 'ChatterMigration%'
+        AND State IN ('WAITING', 'ACQUIRED')
+    ];
+    Test.stopTest();
 
-        Integer afterStop = [
-            SELECT COUNT() FROM CronTrigger
-            WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
-              AND State IN ('WAITING', 'ACQUIRED')
-        ];
-        Test.stopTest();
+    System.assertEquals(0, afterStop, 'stopAll 後にジョブは全て削除');
+  }
 
-        System.assertEquals(0, afterStop, 'stopAll 後にジョブは全て削除');
-    }
+  /**
+   * ChatterMigrated__c=true のAccountは Scheduler に拾われない（再ピック防止）。
+   * 注: 双方向同意条件もクリアした上で ChatterMigrated__c=true による除外を確認する。
+   */
+  @isTest
+  static void testCompletedAccountIsSkipped() {
+    Account accA = new Account(Name = 'Primary A');
+    insert accA;
+    accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    accA.MergeCRM__c = accA.CrmCode__c;
+    update accA;
 
-    /**
-     * ChatterMigrated__c=true のAccountは Scheduler に拾われない（再ピック防止）。
-     */
-    @isTest
-    static void testCompletedAccountIsSkipped() {
-        Account accA = new Account(Name = 'Primary A');
-        insert accA;
-        accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    Account accB = new Account(
+      Name = 'Already Migrated',
+      MergeCRM__c = accA.CrmCode__c,
+      ChatterMigrated__c = true // ← 既に移行済み
+    );
+    insert accB;
 
-        Account accB = new Account(
-            Name = 'Already Migrated',
-            MergeCRM__c = accA.CrmCode__c,
-            ChatterMigrated__c = true    // ← 既に移行済み
-        );
-        insert accB;
+    Test.startTest();
+    new ChatterMigrationScheduler().execute(null);
+    Test.stopTest();
 
-        Test.startTest();
-        new ChatterMigrationScheduler().execute(null);
-        Test.stopTest();
+    List<AsyncApexJob> jobs = [
+      SELECT Id
+      FROM AsyncApexJob
+      WHERE
+        ApexClass.Name = 'ChatterMigrationStep1Batch'
+        AND JobType = 'BatchApex'
+    ];
+    System.assertEquals(
+      0,
+      jobs.size(),
+      'ChatterMigrated__c=true のAccountは Step1 起動の対象にならない'
+    );
+  }
 
-        List<AsyncApexJob> jobs = [
-            SELECT Id FROM AsyncApexJob
-            WHERE ApexClass.Name = 'ChatterMigrationStep1Batch'
-              AND JobType = 'BatchApex'
-        ];
-        System.assertEquals(0, jobs.size(),
-            'ChatterMigrated__c=true のAccountは Step1 起動の対象にならない');
-    }
+  /**
+   * プライマリ未確定（MergeCRM__c が空）の場合は Step1 が起動されない。
+   * 双方向同意の安全機構を検証する。
+   */
+  @isTest
+  static void testUnconfirmedPrimaryIsSkipped() {
+    Account accA = new Account(Name = 'Primary A');
+    insert accA;
+    accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    // ★プライマリの MergeCRM__c をセットしない（未確定）
+
+    Account accB = new Account(
+      Name = 'NonPrimary B',
+      MergeCRM__c = accA.CrmCode__c
+    );
+    insert accB;
+
+    // FeedItem を作って Source 側を有効に
+    FeedItem fi = new FeedItem(
+      ParentId = accB.Id,
+      Body = 'Test',
+      Type = 'TextPost'
+    );
+    insert fi;
+
+    Test.startTest();
+    new ChatterMigrationScheduler().execute(null);
+    Test.stopTest();
+
+    List<AsyncApexJob> jobs = [
+      SELECT Id
+      FROM AsyncApexJob
+      WHERE
+        ApexClass.Name = 'ChatterMigrationStep1Batch'
+        AND JobType = 'BatchApex'
+    ];
+    System.assertEquals(
+      0,
+      jobs.size(),
+      'プライマリ未確定なら Step1Batch は起動されないべき'
+    );
+  }
+
+  /**
+   * cleanupExistingJobs の網羅性確認:
+   * 旧ジョブ名(LEGACY_JOB_PREFIX)を含む既存ジョブも掃除されること。
+   * これにより scheduleNext は常に名前競合なく成功する。
+   */
+  @isTest
+  static void testCleanupAlsoCatchesLegacyJobs() {
+    // 旧名形式のジョブを登録（過去Schedulerが残した想定）
+    Datetime future = Datetime.now().addMinutes(5);
+    String cron =
+      future.second() +
+      ' ' +
+      future.minute() +
+      ' ' +
+      future.hour() +
+      ' ' +
+      future.day() +
+      ' ' +
+      future.month() +
+      ' ? ' +
+      future.year();
+
+    Test.startTest();
+    // 旧名で1件、現名で1件を登録
+    System.schedule(
+      'ChatterMigration_Legacy123',
+      cron,
+      new ChatterMigrationScheduler()
+    );
+
+    // scheduleNext を呼ぶと両方掃除されて、現名で1つだけになるはず
+    ChatterMigrationScheduler.scheduleNext();
+    Test.stopTest();
+
+    List<CronTrigger> remaining = [
+      SELECT CronJobDetail.Name
+      FROM CronTrigger
+      WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
+    ];
+    System.assertEquals(1, remaining.size(), '旧名は abort され現名のみ残る');
+    System.assertEquals(
+      ChatterMigrationScheduler.JOB_NAME,
+      remaining[0].CronJobDetail.Name,
+      '残るのは固定名のみ'
+    );
+  }
+
+  /**
+   * 二重起動ガード: ChatterMigration系バッチが実行中の状態で execute を呼ぶと、
+   * 新たなバッチは起動されない（重複起動の防止）。
+   * 繰り返しCron(毎分)化に伴い、前回バッチ実行中の重複起動を防ぐためのガードを検証する。
+   */
+  @isTest
+  static void testGuardSkipsWhenBatchAlreadyRunning() {
+    // 本来なら Step1 が起動する条件を整える（双方向同意済み）
+    Account accA = new Account(Name = 'Primary A');
+    insert accA;
+    accA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :accA.Id];
+    accA.MergeCRM__c = accA.CrmCode__c;
+    update accA;
+
+    Account accB = new Account(
+      Name = 'NonPrimary B',
+      MergeCRM__c = accA.CrmCode__c
+    );
+    insert accB;
+
+    FeedItem fi = new FeedItem(
+      ParentId = accB.Id,
+      Body = 'Test',
+      Type = 'TextPost'
+    );
+    insert fi;
+
+    Test.startTest();
+    // 先に1本バッチを起動して「実行中(Queued/Holding)」状態を作る
+    Database.executeBatch(
+      new ChatterMigrationStep1Batch(new Set<Id>{ accB.Id }),
+      200
+    );
+    // この状態で execute を呼ぶ → ガードでスキップされ、2本目は起動されないはず
+    new ChatterMigrationScheduler().execute(null);
+    Test.stopTest();
+
+    // Step1Batch の AsyncApexJob は最初の1本だけ（execute由来の2本目が無い）
+    Integer step1Count = [
+      SELECT COUNT()
+      FROM AsyncApexJob
+      WHERE
+        ApexClass.Name = 'ChatterMigrationStep1Batch'
+        AND JobType = 'BatchApex'
+    ];
+    System.assertEquals(
+      1,
+      step1Count,
+      'バッチ実行中は execute がバッチを二重起動しないべき'
+    );
+  }
+
+  /**
+   * プライマリの MergeCRM__c が「他のAccount」を指している場合（自分指しでない）も、
+   * 「マージ先確定」とはみなされず、Step1 が起動されない。
+   */
+  @isTest
+  static void testPrimaryPointingElsewhereIsSkipped() {
+    Account primaryA = new Account(Name = 'Primary A');
+    insert primaryA;
+    primaryA = [SELECT Id, CrmCode__c FROM Account WHERE Id = :primaryA.Id];
+
+    Account primaryC = new Account(Name = 'Primary C');
+    insert primaryC;
+    primaryC = [SELECT Id, CrmCode__c FROM Account WHERE Id = :primaryC.Id];
+
+    // primaryA は primaryC を指してしまっている（自分指しではない＝確定でない）
+    primaryA.MergeCRM__c = primaryC.CrmCode__c;
+    update primaryA;
+
+    Account accB = new Account(
+      Name = 'NonPrimary B',
+      MergeCRM__c = primaryA.CrmCode__c
+    );
+    insert accB;
+
+    FeedItem fi = new FeedItem(
+      ParentId = accB.Id,
+      Body = 'Test',
+      Type = 'TextPost'
+    );
+    insert fi;
+
+    Test.startTest();
+    new ChatterMigrationScheduler().execute(null);
+    Test.stopTest();
+
+    List<AsyncApexJob> jobs = [
+      SELECT Id
+      FROM AsyncApexJob
+      WHERE
+        ApexClass.Name = 'ChatterMigrationStep1Batch'
+        AND JobType = 'BatchApex'
+    ];
+    System.assertEquals(
+      0,
+      jobs.size(),
+      'プライマリが自分以外を指している場合は Step1 起動されない'
+    );
+  }
 }
