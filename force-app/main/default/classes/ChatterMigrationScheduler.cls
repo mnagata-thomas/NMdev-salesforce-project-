@@ -296,6 +296,36 @@ public class ChatterMigrationScheduler implements Schedulable {
    * System.schedule の名前一意制約は DELETED 状態の CronTrigger でもブロックされる挙動が
    * 確認されているため、全状態を対象にする必要がある。
    */
+  /**
+   * 【R2で追加】移行チェーン自身のスケジュールジョブかどうかを判定する。
+   *
+   * 掃除の対象は「現ジョブ名」と「旧ジョブ名（LEGACY_JOB_PREFIX 始まり）」だけである。
+   *
+   * 【なぜ Apex 側で判定するか】
+   * SOQL の `LIKE 'ChatterMigration%'` は R2 で新設した日次の再集計バッチ
+   * `ChatterMigrationRecalcBatch` にも一致する。さらに SOQL の LIKE では
+   * `_` が**単一文字のワイルドカード**として扱われるため、
+   * `LIKE 'ChatterMigration_%'` に変えても `ChatterMigrationRecalcBatch` に
+   * 一致してしまう（`_` が `R` にマッチする）。
+   * したがって厳密な判定は Apex の startsWith で行うしかない。
+   *
+   * 【これを怠るとどうなるか】
+   * scheduleNext() は毎分呼ばれるので、**日次バッチの予約が1分以内に消える。**
+   * dev ではチェーンが動いていないため気づけず、本番でのみ発現する
+   * （2026-08-28 にコードレビューで検出）。
+   */
+  @TestVisible
+  private static Boolean isChainJob(String jobName) {
+    if (String.isBlank(jobName)) {
+      return false;
+    }
+    // 日次の再集計バッチは別系統。名前で明示的に除外しておく
+    if (jobName == ChatterMigrationRecalcBatch.JOB_NAME) {
+      return false;
+    }
+    return jobName == JOB_NAME || jobName.startsWith(LEGACY_JOB_PREFIX);
+  }
+
   private static void cleanupExistingJobs() {
     List<CronTrigger> existingJobs = [
       SELECT Id, CronJobDetail.Name, State
@@ -303,6 +333,15 @@ public class ChatterMigrationScheduler implements Schedulable {
       WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
     ];
     for (CronTrigger ct : existingJobs) {
+      // 【R2で追加】移行チェーン自身のジョブ以外は絶対に落とさない。
+      // ここを素通りさせると、毎分の scheduleNext() のたびに
+      // 日次の再集計バッチ（ChatterMigrationRecalcBatch）を abort してしまう。
+      if (!isChainJob(ct.CronJobDetail.Name)) {
+        System.debug(
+          '掃除対象外（移行チェーン以外のジョブ）: ' + ct.CronJobDetail.Name
+        );
+        continue;
+      }
       try {
         System.abortJob(ct.Id);
         System.debug(

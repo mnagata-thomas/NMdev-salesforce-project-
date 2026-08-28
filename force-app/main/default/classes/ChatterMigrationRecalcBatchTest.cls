@@ -118,15 +118,28 @@ private class ChatterMigrationRecalcBatchTest {
     // Test.startTest/stopTest で囲まない。
     // 囲むと stopTest でスケジュールジョブが発火し、その中から Database.executeBatch が
     // 呼ばれる入れ子の非同期になるため。ここで確認したいのは登録内容だけである。
-    String jobId = ChatterMigrationRecalcBatch.scheduleDaily();
+    //
+    // 【重要】System.schedule はテストコンテキストからも**組織の実ジョブと同名で衝突する。**
+    // 日次バッチを組織に登録済みの環境で無条件に scheduleDaily() を呼ぶと
+    // AsyncException（すでに実行がスケジュールされています）で落ちる。
+    // このテストの目的は「登録内容が正しいこと」なので、
+    // 既に登録済みならそれを検証対象にする（2026-08-28 に実際に落ちて判明）。
+    List<CronTrigger> existing = [
+      SELECT Id
+      FROM CronTrigger
+      WHERE CronJobDetail.Name = :ChatterMigrationRecalcBatch.JOB_NAME
+    ];
+    Id jobId = existing.isEmpty()
+      ? (Id) ChatterMigrationRecalcBatch.scheduleDaily()
+      : existing[0].Id;
 
-    System.assertNotEquals(null, jobId, 'スケジュール登録できる');
+    System.assertNotEquals(null, jobId, 'スケジュールジョブが存在する');
     List<CronTrigger> triggers = [
       SELECT Id, CronExpression, CronJobDetail.Name
       FROM CronTrigger
       WHERE Id = :jobId
     ];
-    System.assertEquals(1, triggers.size(), 'CronTrigger が1件登録される');
+    System.assertEquals(1, triggers.size(), 'CronTrigger が1件存在する');
     System.assertEquals(
       ChatterMigrationRecalcBatch.CRON_EXP,
       triggers[0].CronExpression,

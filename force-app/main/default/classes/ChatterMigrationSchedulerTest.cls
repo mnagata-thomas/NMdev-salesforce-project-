@@ -216,15 +216,20 @@ private class ChatterMigrationSchedulerTest {
     ChatterMigrationScheduler.scheduleNext();
     Test.stopTest();
 
+    // 【R2で修正】LIKE 'ChatterMigration%' で数えると、組織に実在する
+    // 日次の再集計バッチ（ChatterMigrationRecalcBatch）まで数えてしまい環境依存になる。
+    // このテストが見たいのは「チェーン自身のジョブが重複しないこと」なので名前で厳密に絞る。
     List<CronTrigger> jobs = [
       SELECT Id, CronJobDetail.Name
       FROM CronTrigger
-      WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
+      WHERE
+        CronJobDetail.Name = :ChatterMigrationScheduler.JOB_NAME
+        AND State != 'DELETED'
     ];
     System.assertEquals(
       1,
       jobs.size(),
-      'scheduleNext を複数回呼んでも ChatterMigration 系ジョブは1つだけ'
+      'scheduleNext を複数回呼んでもチェーン自身のジョブは1つだけ'
     );
     System.assertEquals(
       ChatterMigrationScheduler.JOB_NAME,
@@ -241,12 +246,19 @@ private class ChatterMigrationSchedulerTest {
     Test.startTest();
     ChatterMigrationScheduler.startNow();
 
+    // 【R2で修正】チェーン自身のジョブ名で絞る（理由は上のテストのコメントと同じ）
     Integer afterStart = [
       SELECT COUNT()
       FROM CronTrigger
-      WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
+      WHERE
+        CronJobDetail.Name = :ChatterMigrationScheduler.JOB_NAME
+        AND State != 'DELETED'
     ];
-    System.assertEquals(1, afterStart, 'startNow 後にジョブが1つ存在');
+    System.assertEquals(
+      1,
+      afterStart,
+      'startNow 後にチェーンのジョブが1つ存在'
+    );
 
     ChatterMigrationScheduler.stopAll();
 
@@ -254,7 +266,7 @@ private class ChatterMigrationSchedulerTest {
       SELECT COUNT()
       FROM CronTrigger
       WHERE
-        CronJobDetail.Name LIKE 'ChatterMigration%'
+        CronJobDetail.Name = :ChatterMigrationScheduler.JOB_NAME
         AND State IN ('WAITING', 'ACQUIRED')
     ];
     Test.stopTest();
@@ -376,10 +388,17 @@ private class ChatterMigrationSchedulerTest {
     ChatterMigrationScheduler.scheduleNext();
     Test.stopTest();
 
+    // 【R2で修正】旧名と現名だけを対象にする。
+    // LIKE 'ChatterMigration%' だと日次の再集計バッチまで数えて環境依存になる。
     List<CronTrigger> remaining = [
       SELECT CronJobDetail.Name
       FROM CronTrigger
-      WHERE CronJobDetail.Name LIKE 'ChatterMigration%'
+      WHERE
+        CronJobDetail.Name IN (
+          :ChatterMigrationScheduler.JOB_NAME,
+          'ChatterMigration_Legacy123'
+        )
+        AND State != 'DELETED'
     ];
     System.assertEquals(1, remaining.size(), '旧名は abort され現名のみ残る');
     System.assertEquals(
@@ -438,6 +457,103 @@ private class ChatterMigrationSchedulerTest {
       1,
       step1Count,
       'バッチ実行中は execute がバッチを二重起動しないべき'
+    );
+  }
+
+  /**
+   * 【R2の回帰テスト】cleanupExistingJobs が「移行チェーン以外の ChatterMigration* ジョブ」を
+   * 落とさないこと。
+   *
+   * 【背景】cleanupExistingJobs は SOQL の LIKE 'ChatterMigration%' で拾って abort していた。
+   * R2 で新設した日次の再集計バッチ ChatterMigrationRecalcBatch もこれに一致するため、
+   * **毎分呼ばれる scheduleNext() のたびに日次バッチの予約が消える**状態だった。
+   * dev はチェーンが動いていないため発現せず、本番でのみ壊れる類のバグである
+   * （2026-08-28 にコードレビューで検出）。
+   *
+   * ここでは実ジョブ名との衝突を避けるため、
+   * 「ChatterMigration で始まるが ChatterMigration_ では始まらない」別名のジョブで検証する。
+   * 実ジョブ名そのものの判定は testIsChainJobDiscriminatesDailyBatch で行う。
+   */
+  @isTest
+  static void testCleanupKeepsNonChainChatterMigrationJobs() {
+    Datetime future = Datetime.now().addHours(1);
+    String cron =
+      future.second() +
+      ' ' +
+      future.minute() +
+      ' ' +
+      future.hour() +
+      ' ' +
+      future.day() +
+      ' ' +
+      future.month() +
+      ' ? ' +
+      future.year();
+
+    Test.startTest();
+    String otherJobId = System.schedule(
+      'ChatterMigrationRecalcTestOnly',
+      cron,
+      new ChatterMigrationRecalcBatch()
+    );
+    // 毎分の再登録を1回起こす
+    ChatterMigrationScheduler.scheduleNext();
+    Test.stopTest();
+
+    List<CronTrigger> survived = [
+      SELECT Id, State, CronJobDetail.Name
+      FROM CronTrigger
+      WHERE Id = :otherJobId AND State != 'DELETED'
+    ];
+    System.assertEquals(
+      1,
+      survived.size(),
+      '移行チェーン以外の ChatterMigration* ジョブは scheduleNext で落としてはいけない'
+    );
+
+    List<CronTrigger> chain = [
+      SELECT Id
+      FROM CronTrigger
+      WHERE
+        CronJobDetail.Name = :ChatterMigrationScheduler.JOB_NAME
+        AND State != 'DELETED'
+    ];
+    System.assertEquals(1, chain.size(), 'チェーン自身のジョブは1つだけ残る');
+  }
+
+  /**
+   * 【R2の回帰テスト】isChainJob が実ジョブ名を正しく判別すること。
+   * 上のテストは実ジョブ名との衝突を避けて別名で検証しているため、
+   * 本当の名前（ChatterMigrationRecalcBatch）はここで直接判定する。
+   */
+  @isTest
+  static void testIsChainJobDiscriminatesDailyBatch() {
+    System.assertEquals(
+      true,
+      ChatterMigrationScheduler.isChainJob(ChatterMigrationScheduler.JOB_NAME),
+      '現ジョブ名はチェーン自身'
+    );
+    System.assertEquals(
+      true,
+      ChatterMigrationScheduler.isChainJob('ChatterMigration_Legacy123'),
+      '旧ジョブ名もチェーン自身'
+    );
+    System.assertEquals(
+      false,
+      ChatterMigrationScheduler.isChainJob(
+        ChatterMigrationRecalcBatch.JOB_NAME
+      ),
+      '日次の再集計バッチはチェーンではない（落としてはいけない）'
+    );
+    System.assertEquals(
+      false,
+      ChatterMigrationScheduler.isChainJob('ChatterImageQueueProcessor'),
+      '無関係なジョブはチェーンではない'
+    );
+    System.assertEquals(
+      false,
+      ChatterMigrationScheduler.isChainJob(null),
+      'null は対象外'
     );
   }
 
