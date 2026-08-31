@@ -1,0 +1,156 @@
+<template>
+  <div class="slds-p-around_medium">
+    <!-- 読込中 -->
+    <template lwc:if={isLoading}>
+      <div class="slds-align_absolute-center slds-p-vertical_large">
+        <lightning-spinner
+          alternative-text="確認情報を取得しています"
+          size="small"
+        ></lightning-spinner>
+      </div>
+    </template>
+
+    <!-- 確認情報の取得に失敗 -->
+    <template lwc:if={loadError}>
+      <div class="slds-box slds-theme_error slds-m-bottom_small" role="alert">
+        <p>{loadError}</p>
+      </div>
+      <lightning-button
+        label="再試行"
+        onclick={handleRetry}
+        class="slds-m-right_x-small"
+      ></lightning-button>
+      <lightning-button label="閉じる" onclick={handleClose}></lightning-button>
+    </template>
+
+    <!-- 受付完了 -->
+    <template lwc:if={isDone}>
+      <div
+        class="slds-box slds-theme_success slds-m-bottom_small"
+        role="status"
+      >
+        <p>{resultMessage}</p>
+      </div>
+      <p class="slds-text-body_small slds-m-bottom_small">
+        進捗は移行ログの「ロールバック済」「ロールバック日時」「ロールバックエラー」で確認してください。
+      </p>
+      <lightning-button
+        variant="brand"
+        label="閉じる"
+        onclick={handleClose}
+      ></lightning-button>
+    </template>
+
+    <!-- 実行できない -->
+    <template lwc:if={showBlocked}>
+      <div class="slds-box slds-theme_warning slds-m-bottom_small" role="alert">
+        <p><b>ロールバックを実行できません。</b></p>
+        <p class="slds-m-top_x-small">{preCheck.blockReason}</p>
+      </div>
+      <dl class="slds-dl_horizontal slds-m-bottom_small">
+        <dt class="slds-dl_horizontal__label">移行元</dt>
+        <dd class="slds-dl_horizontal__detail">{sourceLabel}</dd>
+        <dt class="slds-dl_horizontal__label">移行先</dt>
+        <dd class="slds-dl_horizontal__detail">{targetLabel}</dd>
+      </dl>
+      <lightning-button
+        label="再確認"
+        onclick={handleRetry}
+        class="slds-m-right_x-small"
+      ></lightning-button>
+      <lightning-button label="閉じる" onclick={handleClose}></lightning-button>
+    </template>
+
+    <!-- 実行確認 -->
+    <template lwc:if={showConfirm}>
+      <p class="slds-text-heading_small slds-m-bottom_small">
+        以下の内容で Chatter移行を巻き戻します。
+      </p>
+
+      <dl class="slds-dl_horizontal slds-m-bottom_small">
+        <dt class="slds-dl_horizontal__label">移行元（復元先）</dt>
+        <dd class="slds-dl_horizontal__detail">{sourceLabel}</dd>
+        <dt class="slds-dl_horizontal__label">移行先（削除元）</dt>
+        <dd class="slds-dl_horizontal__detail">{targetLabel}</dd>
+      </dl>
+
+      <table
+        class="slds-table slds-table_bordered slds-table_col-bordered slds-m-bottom_small"
+      >
+        <caption class="slds-assistive-text">
+          ロールバックで復元・削除される件数
+        </caption>
+        <tbody>
+          <template for:each={countRows} for:item="row">
+            <tr key={row.key}>
+              <th scope="row" class="slds-text-title">{row.label}</th>
+              <td class="slds-text-align_right">{row.value}{row.unit}</td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+
+      <template lwc:if={approximateNote}>
+        <p class="slds-text-body_small slds-m-bottom_small">
+          {approximateNote}
+        </p>
+      </template>
+
+      <template lwc:if={hasWarnings}>
+        <div
+          class="slds-box slds-theme_warning slds-m-bottom_small"
+          role="alert"
+        >
+          <template for:each={warningRows} for:item="row">
+            <p key={row.key}>{row.text}</p>
+          </template>
+        </div>
+      </template>
+
+      <template lwc:if={hasNotices}>
+        <div class="slds-box slds-box_x-small slds-m-bottom_small">
+          <template for:each={noticeRows} for:item="row">
+            <p key={row.key} class="slds-text-body_small">{row.text}</p>
+          </template>
+        </div>
+      </template>
+
+      <template lwc:if={submitError}>
+        <div class="slds-box slds-theme_error slds-m-bottom_small" role="alert">
+          <p>{submitError}</p>
+        </div>
+      </template>
+
+      <lightning-input
+        type="checkbox"
+        label="上記の内容を確認しました"
+        checked={acknowledged}
+        onchange={handleAcknowledgeChange}
+        class="slds-m-bottom_small"
+      ></lightning-input>
+
+      <div class="slds-m-top_small">
+        <lightning-button
+          variant="destructive"
+          label="ロールバックを実行"
+          onclick={handleExecute}
+          disabled={executeDisabled}
+          class="slds-m-right_x-small"
+        ></lightning-button>
+        <lightning-button
+          label="キャンセル"
+          onclick={handleClose}
+        ></lightning-button>
+      </div>
+
+      <template lwc:if={isSubmitting}>
+        <div class="slds-m-top_small">
+          <lightning-spinner
+            alternative-text="受け付けています"
+            size="small"
+          ></lightning-spinner>
+        </div>
+      </template>
+    </template>
+  </div>
+</template>
