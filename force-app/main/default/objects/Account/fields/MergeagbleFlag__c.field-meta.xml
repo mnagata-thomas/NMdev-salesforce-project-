@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>MergeagbleFlag__c</fullName>
+    <description
+  >標準マージの「重複の候補」カード（取引先レコードページの visibilityRule）の表示条件として使われている。R3 で2つ条件を追加した。①NOT(ChatterRollbackInProgress__c): ロールバック途中の取引先を誰かがマージできてしまう穴を塞ぐため。ロールバックは移行元・移行先の両方にフラグを立てるので、プライマリ自身の項目を見れば足りる。②SecondaryAccountNumber__c &gt; 0: セカンダリが1件も無いときに「移行済み件数 = セカンダリ件数」が 0 = 0 で成立し、マージする相手が居ないのにカードが出ていたため。2026-08-31 に dev のロールバック実機検証で発見した。</description>
+    <formula>AND (
+   CrmCode__c =  MergeCRM__c ,
+   ChatterMigratedAccountNumber__c =  SecondaryAccountNumber__c ,
+  NOT(ISBLANK(ChatterMigratedAccountNumber__c )),
+  NOT(ISBLANK(SecondaryAccountNumber__c )),
+  SecondaryAccountNumber__c > 0 ,
+  NOT(ChatterRollbackInProgress__c )
+)</formula>
+    <inlineHelpText
+  >プライマリの取引先かつ、設定されているセカンダリー取引先のChatter移行が完了したときにTRUEになる</inlineHelpText>
+    <label>マージ可能フラグ</label>
+    <type>Checkbox</type>
+</CustomField>

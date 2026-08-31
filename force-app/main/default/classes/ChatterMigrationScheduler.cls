@@ -66,11 +66,34 @@ public class ChatterMigrationScheduler implements Schedulable {
         return;
       }
 
+      // 【R3で追加】待機中のロールバックがあれば、新規のチェーンを起動しない。
+      //
+      // 待機ジョブ（ChatterMigrationRollbackWaiter）は「実行中の移行バッチが空くのを
+      // 待っている」状態である。ここで新しいチェーンを起動すると待機が永久に終わらない。
+      //
+      // 【AsyncApexJob では検知できない】
+      // System.schedule しただけの Schedulable は AsyncApexJob に存在しない。
+      // 発火して初めて AsyncApexJob（JobType = 'ScheduledApex'）になる。
+      // したがって CronTrigger を見る。ここを AsyncApexJob にすると永久に0件になり、
+      // Scheduler が毎分チェーンを起動し続けて待機が終わらない（差分仕様書 5.3(3)）。
+      //
+      // State != 'DELETED' は既知の落とし穴への対応。abortJob 後の CronTrigger は
+      // DELETED 状態で残るため、これを「待機中」と誤認すると永久にチェーンが止まる。
+      if (ChatterMigrationRollbackWaiter.isPending()) {
+        System.debug(
+          '=== ロールバックの待機ジョブが登録済み → 今回の起動はスキップ（次の分に再評価） ==='
+        );
+        return;
+      }
+
       // === (i) セルフヒーリング: 中途半端なLogがあれば続きを起動 ===
       // Step1完了/Step2未完了 のログがあれば Step1.5 を起動。
       // Step1.5 は Event.ChatterId__c / WhatId / Destination__c の付け替えを行い、
       // 完了後に自動的に Step2 を起動する設計。
       // Step1.5 は冪等（既に付け替え済みのEventは IN句に含まれないので再実行も安全）。
+      // R3: ロールバック中の取引先は拾わない。
+      // 巻き戻しの最中にセルフヒーリングが動くと、まだ RolledBack__c = false の
+      // ログを移行側が拾って再移行してしまう。
       List<ChatterMigrationLog__c> step2Pending = [
         SELECT Id, SourceAccount__c
         FROM ChatterMigrationLog__c
@@ -78,6 +101,7 @@ public class ChatterMigrationScheduler implements Schedulable {
           Step1Complete__c = TRUE
           AND Step2Complete__c = FALSE
           AND RolledBack__c = FALSE
+          AND SourceAccount__r.ChatterRollbackInProgress__c = FALSE
         LIMIT 1
       ];
       if (!step2Pending.isEmpty()) {
@@ -92,6 +116,7 @@ public class ChatterMigrationScheduler implements Schedulable {
       }
 
       // Step2完了/Step3未完了 のログがあれば Step3 を起動
+      // R3: ロールバック中の取引先は拾わない（Step1.5 判定と同じ理由）
       List<ChatterMigrationLog__c> step3Pending = [
         SELECT Id, SourceAccount__c
         FROM ChatterMigrationLog__c
@@ -99,6 +124,7 @@ public class ChatterMigrationScheduler implements Schedulable {
           Step2Complete__c = TRUE
           AND Step3Complete__c = FALSE
           AND RolledBack__c = FALSE
+          AND SourceAccount__r.ChatterRollbackInProgress__c = FALSE
         LIMIT 1
       ];
       if (!step3Pending.isEmpty()) {
@@ -128,6 +154,9 @@ public class ChatterMigrationScheduler implements Schedulable {
       //   完了フラグが立たない原因が恒久的だと毎分チェーンが回り通知が飛び続けるため。
       //   上限の定義箇所は ChatterMigrationCounterRecalc.RETRY_LIMIT の1箇所だけにする。
       //   null は「まだ1度も失敗していない」なので必ず候補に含める（SOQL の比較は null を除外する）。
+      // R3: ロールバック中の取引先は候補から外す。ChatterRollbackInProgress__c は
+      //   既定値 false のチェックボックスなので、null を気にする必要はない
+      //   （既定値ありのチェックボックスは既存レコードにも false が入る）。
       Integer retryLimit = ChatterMigrationCounterRecalc.RETRY_LIMIT;
       List<Account> candidates = [
         SELECT Id, CrmCode__c, MergeCRM__c
@@ -135,6 +164,7 @@ public class ChatterMigrationScheduler implements Schedulable {
         WHERE
           ChatterMigrationTarget__c = TRUE
           AND ChatterMigrated__c = FALSE
+          AND ChatterRollbackInProgress__c = FALSE
           AND (ChatterMigrationAttemptCount__c = NULL
           OR ChatterMigrationAttemptCount__c < :retryLimit)
         ORDER BY LastModifiedDate ASC
@@ -321,6 +351,12 @@ public class ChatterMigrationScheduler implements Schedulable {
     }
     // 日次の再集計バッチは別系統。名前で明示的に除外しておく
     if (jobName == ChatterMigrationRecalcBatch.JOB_NAME) {
+      return false;
+    }
+    // R3: ロールバックの待機ジョブも別系統。
+    // 現在の名前は ChatterMigration_ で始まらないので startsWith には掛からないが、
+    // 名前を変えたときに毎分 abort される事故を防ぐため明示的に除外しておく。
+    if (jobName == ChatterMigrationRollbackWaiter.JOB_NAME) {
       return false;
     }
     return jobName == JOB_NAME || jobName.startsWith(LEGACY_JOB_PREFIX);
