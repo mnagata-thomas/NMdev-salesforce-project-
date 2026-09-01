@@ -337,4 +337,140 @@ private class ChatterMigrationStep2BatchTest {
       '返信が1件あり、ThreadParentId が新しいコメントを指していること'
     );
   }
+
+  // ------------------------------------------------------------------
+  // R3-b: インライン画像の添付はコピーしない（A-64 〜 A-66）
+  //
+  // 【なぜメモリ上の sObject を使うか】
+  //  Type = 'InlineImage' の FeedAttachment は Salesforce の制約により
+  //  insert できない。**テストクラスからその状態を DB に作れない。**
+  //  そこで組み立て処理を buildAttachmentCopyPlan に切り出し、
+  //  insert していない sObject を直接渡して分岐を検証する。
+  // ------------------------------------------------------------------
+
+  /** insert しない FeedAttachment をメモリ上に作る */
+  private static FeedAttachment memAttachment(Id entityId, String type) {
+    FeedAttachment fa = new FeedAttachment();
+    fa.FeedEntityId = entityId;
+    fa.Type = type;
+    fa.Title = 'TEST ' + type;
+    return fa;
+  }
+
+  /**
+   * A-64: InlineImage はコピー対象から外れ、Content と Link は残る。
+   *
+   * **ここで InlineImage 以外まで落とすと、ファイル添付が移行されなくなる。**
+   * 除外がインライン画像だけに限定されていることを固定する。
+   */
+  @isTest
+  static void testInlineImageIsExcludedButOthersAreKept() {
+    Id oldEntity = [SELECT Id FROM Account LIMIT 1].Id;
+    Id newEntity = [SELECT Id FROM Account LIMIT 1].Id;
+    Map<Id, Id> mapping = new Map<Id, Id>{ oldEntity => newEntity };
+
+    List<FeedAttachment> olds = new List<FeedAttachment>{
+      memAttachment(oldEntity, 'InlineImage'),
+      memAttachment(oldEntity, 'Content'),
+      memAttachment(oldEntity, 'InlineImage'),
+      memAttachment(oldEntity, 'Link')
+    };
+
+    Test.startTest();
+    ChatterMigrationStep2Batch.AttachmentCopyPlan plan = ChatterMigrationStep2Batch.buildAttachmentCopyPlan(
+      olds,
+      mapping
+    );
+    Test.stopTest();
+
+    Assert.areEqual(
+      2,
+      plan.toInsert.size(),
+      'Content と Link の2件だけがコピー対象になること'
+    );
+    Assert.areEqual(
+      2,
+      plan.skippedInlineImage,
+      'InlineImage 2件がスキップされたと数えられること'
+    );
+    Assert.areEqual(
+      0,
+      plan.skippedNoMapping,
+      'マッピングはあるので未マッピングのスキップは0件'
+    );
+
+    Set<String> keptTypes = new Set<String>();
+    for (FeedAttachment fa : plan.toInsert) {
+      keptTypes.add(String.valueOf(fa.Type));
+    }
+    Assert.isTrue(
+      keptTypes.contains('Content'),
+      '**ファイル添付（Content）は必ず残すこと。**ここが落ちると添付が移行されなくなる'
+    );
+    Assert.isTrue(keptTypes.contains('Link'), 'Link も残すこと');
+    Assert.isFalse(
+      keptTypes.contains('InlineImage'),
+      'InlineImage は insert 対象に入れないこと（必ず失敗するため）'
+    );
+    Assert.areEqual(
+      plan.toInsert.size(),
+      plan.sources.size(),
+      'toInsert と sources は同じ長さであること（失敗時の対応付けに使う）'
+    );
+  }
+
+  /**
+   * A-65: 新旧のマッピングが取れない添付は、種別に関わらずコピーしない。
+   * InlineImage のスキップと混ざって数えられないことも固定する。
+   */
+  @isTest
+  static void testAttachmentWithoutMappingIsSkippedSeparately() {
+    Id known = [SELECT Id FROM Account LIMIT 1].Id;
+    Id unknown = [SELECT Id FROM FeedItem LIMIT 1].Id;
+    Map<Id, Id> mapping = new Map<Id, Id>{ known => known };
+
+    List<FeedAttachment> olds = new List<FeedAttachment>{
+      memAttachment(unknown, 'Content'),
+      memAttachment(unknown, 'InlineImage'),
+      memAttachment(known, 'Content')
+    };
+
+    Test.startTest();
+    ChatterMigrationStep2Batch.AttachmentCopyPlan plan = ChatterMigrationStep2Batch.buildAttachmentCopyPlan(
+      olds,
+      mapping
+    );
+    Test.stopTest();
+
+    Assert.areEqual(1, plan.toInsert.size(), 'コピーできるのは1件だけ');
+    Assert.areEqual(
+      1,
+      plan.skippedNoMapping,
+      'マッピングが無い Content が1件スキップされること'
+    );
+    Assert.areEqual(
+      1,
+      plan.skippedInlineImage,
+      'InlineImage はマッピングの有無より先に外れること'
+    );
+  }
+
+  /** A-66: 入力が null・空でも落ちない */
+  @isTest
+  static void testAttachmentCopyPlanHandlesNullAndEmpty() {
+    Test.startTest();
+    ChatterMigrationStep2Batch.AttachmentCopyPlan p1 = ChatterMigrationStep2Batch.buildAttachmentCopyPlan(
+      null,
+      new Map<Id, Id>()
+    );
+    ChatterMigrationStep2Batch.AttachmentCopyPlan p2 = ChatterMigrationStep2Batch.buildAttachmentCopyPlan(
+      new List<FeedAttachment>(),
+      null
+    );
+    Test.stopTest();
+
+    Assert.areEqual(0, p1.toInsert.size(), 'null 入力で空のプランを返すこと');
+    Assert.areEqual(0, p1.skippedInlineImage, 'null 入力で件数は0');
+    Assert.areEqual(0, p2.toInsert.size(), '空リストで空のプランを返すこと');
+  }
 }

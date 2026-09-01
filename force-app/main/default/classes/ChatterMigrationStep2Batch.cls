@@ -225,27 +225,29 @@ public class ChatterMigrationStep2Batch implements Database.Batchable<SObject>, 
       allOldToNewEntityMap.putAll(oldToNewFeedItemMap); // FeedItem用
       allOldToNewEntityMap.putAll(oldToNewCommentMap); // FeedComment用
 
-      List<FeedAttachment> newAttachments = new List<FeedAttachment>();
-      // R1: newAttachments と同じ順で元レコードを保持する。
-      // 既存コードは失敗時に oldAttachments[i] を参照していたが、
-      // マッピングが無い添付を continue でスキップしているため添字がずれる。
-      List<FeedAttachment> newAttachmentSources = new List<FeedAttachment>();
+      // R3-b: コピー対象の組み立てを切り出した。
+      // InlineImage を除外する判断をテストできるようにするため
+      //（FeedAttachment は Type = 'InlineImage' で insert できないので、
+      //  テストクラスからその状態を DB に作ることができない。
+      //  メモリ上の sObject を渡して検証する）。
+      AttachmentCopyPlan plan = buildAttachmentCopyPlan(
+        oldAttachments,
+        allOldToNewEntityMap
+      );
+      List<FeedAttachment> newAttachments = plan.toInsert;
+      List<FeedAttachment> newAttachmentSources = plan.sources;
 
-      for (FeedAttachment oldAtt : oldAttachments) {
-        Id newEntityId = allOldToNewEntityMap.get(oldAtt.FeedEntityId);
-        if (newEntityId == null) {
-          System.debug('No mapping for FeedEntityId: ' + oldAtt.FeedEntityId);
-          continue;
-        }
-
-        FeedAttachment newAtt = new FeedAttachment();
-        newAtt.FeedEntityId = newEntityId;
-        newAtt.RecordId = oldAtt.RecordId;
-        newAtt.Title = oldAtt.Title;
-        newAtt.Type = oldAtt.Type;
-        newAtt.Value = oldAtt.Value;
-        newAttachments.add(newAtt);
-        newAttachmentSources.add(oldAtt);
+      if (plan.skippedInlineImage > 0) {
+        // 通知にもログ項目にも載せない。**対処できない失敗ではなく、
+        // 意図的にコピーしない設計判断**なので、エラーとして扱わない。
+        // ただし後から「なぜ添付レコードが無いのか」を追えるように件数は残す。
+        System.debug(
+          LoggingLevel.INFO,
+          '=== インライン画像の添付 ' +
+            plan.skippedInlineImage +
+            ' 件はコピーしない（本文と一緒に移行され、プラットフォームが' +
+            'FeedAttachment を自動生成するため） ==='
+        );
       }
 
       if (!newAttachments.isEmpty()) {
@@ -316,5 +318,91 @@ public class ChatterMigrationStep2Batch implements Database.Batchable<SObject>, 
 
     // === R1: 失敗があればここで1通だけ通知する（0件なら無音） ===
     ChatterMigrationNotifier.notifyIfAny(PHASE, errors);
+  }
+
+  // ------------------------------------------------------------------
+  // R3-b: 添付コピーの組み立て
+  // ------------------------------------------------------------------
+
+  /**
+   * コピーできない添付種別。
+   *
+   * 【InlineImage を除外する理由（2026-09-01 実測で確定）】
+   *  Type = 'InlineImage' の FeedAttachment は Salesforce の制約により
+   *  API から作成・更新・削除できない。**試みると必ず失敗する。**
+   *  一方、インライン画像はコメント／投稿の本文（CommentBody・Body と
+   *  IsRichText）と一緒に移行され、**プラットフォームが本文の参照から
+   *  FeedAttachment を自動生成する。**
+   *  `NMfeed.dev` の移行済み216件を実測したところ、Apex では作成できない
+   *  はずの InlineImage が移行先に15件存在した（親4件）。
+   *  つまりここでのコピーは**重複した無駄な処理**であり、
+   *  やめても移行される内容は一切変わらない。消えるのは
+   *  移行ログの MigrationError__c と通知メールだけである。
+   *
+   *  **Content（ファイル添付）と Link は従来どおりコピーする。**
+   *  これらは insert できるので、除外すると実際に移行されなくなる。
+   */
+  @TestVisible
+  private static final String TYPE_INLINE_IMAGE = 'InlineImage';
+
+  /** buildAttachmentCopyPlan の戻り値 */
+  @TestVisible
+  private class AttachmentCopyPlan {
+    /** insert する新規添付 */
+    public List<FeedAttachment> toInsert = new List<FeedAttachment>();
+    /**
+     * toInsert と**同じ順**の元レコード。
+     * 失敗時に対応する旧添付を引くために持つ。
+     * （旧実装は oldAttachments[i] を見ていたが、スキップで添字がずれていた）
+     */
+    public List<FeedAttachment> sources = new List<FeedAttachment>();
+    /** 意図的にコピーしなかったインライン画像の件数 */
+    public Integer skippedInlineImage = 0;
+    /** 新旧のマッピングが取れずにコピーできなかった件数 */
+    public Integer skippedNoMapping = 0;
+  }
+
+  /**
+   * 旧添付から「実際に insert するもの」を組み立てる。
+   *
+   * @param oldAttachments 旧側の添付
+   * @param oldToNewEntityMap 旧EntityId → 新EntityId
+   */
+  @TestVisible
+  private static AttachmentCopyPlan buildAttachmentCopyPlan(
+    List<FeedAttachment> oldAttachments,
+    Map<Id, Id> oldToNewEntityMap
+  ) {
+    AttachmentCopyPlan plan = new AttachmentCopyPlan();
+    if (oldAttachments == null) {
+      return plan;
+    }
+
+    for (FeedAttachment oldAtt : oldAttachments) {
+      // インライン画像は本文と一緒に移るのでコピーしない（理由は上記）
+      if (TYPE_INLINE_IMAGE.equals(String.valueOf(oldAtt.Type))) {
+        plan.skippedInlineImage++;
+        continue;
+      }
+
+      Id newEntityId = oldToNewEntityMap == null
+        ? null
+        : oldToNewEntityMap.get(oldAtt.FeedEntityId);
+      if (newEntityId == null) {
+        plan.skippedNoMapping++;
+        System.debug('No mapping for FeedEntityId: ' + oldAtt.FeedEntityId);
+        continue;
+      }
+
+      FeedAttachment newAtt = new FeedAttachment();
+      newAtt.FeedEntityId = newEntityId;
+      newAtt.RecordId = oldAtt.RecordId;
+      newAtt.Title = oldAtt.Title;
+      newAtt.Type = oldAtt.Type;
+      newAtt.Value = oldAtt.Value;
+      plan.toInsert.add(newAtt);
+      plan.sources.add(oldAtt);
+    }
+    return plan;
   }
 }
