@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>ImagePostAttemptCount__c</fullName>
+    <description
+  >ChatterImageQueueProcessor が「行動の画像をChatterコメントとして投稿する」処理に失敗した回数。投稿が成功すると0に戻る。上限（ChatterImageQueueProcessor.MAX_POST_ATTEMPTS）に達すると対象から除外され、自動再試行が止まる。歯止めが無いと、恒久的に失敗する行動が1分ごとの処理枠（LIMIT 50）を占有し続け、他の行動の画像が投稿されなくなるため設ける。原因を解消したら0に戻して ImagePostRequired__c を true にする。</description>
+    <externalId>false</externalId>
+    <inlineHelpText
+  >Chatterへの画像投稿に失敗した回数。上限に達すると自動再試行が止まる。原因を解消したら0に戻す。</inlineHelpText>
+    <label>画像投稿試行回数</label>
+    <precision>18</precision>
+    <required>false</required>
+    <scale>0</scale>
+    <trackTrending>false</trackTrending>
+    <type>Number</type>
+    <unique>false</unique>
+</CustomField>
