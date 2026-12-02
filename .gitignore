@@ -1,4 +1,4 @@
-# This file is used for Git repositories to specify intentionally untracked files that Git should ignore. 
+﻿# This file is used for Git repositories to specify intentionally untracked files that Git should ignore. 
 # If you are not using git, you can delete this file. For more information see: https://git-scm.com/docs/gitignore
 # For useful gitignore templates see: https://github.com/github/gitignore
 
@@ -46,3 +46,21 @@ $RECYCLE.BIN/
 **/__pycache__/
 **/.venv/
 **/venv/
+
+staging_snapshot/
+
+# Prod retrieve snapshot (Chatter migration spec, 2026-08-24)
+prod_chatter/
+
+# Prod retrieve snapshot (Chatter notify path, 2026-08-24)
+prod_chatter_notify/
+
+# 検証用の匿名Apexスクラッチ
+/*.apex
+# 組織スナップショット(観測用)
+staging_current_prerefresh_20260821/
+staging_inventory/
+prod_current/
+retrieved_check/
+tmp_sandbox_check/
+dev_snapshot/

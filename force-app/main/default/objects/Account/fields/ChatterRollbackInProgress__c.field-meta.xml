@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>ChatterRollbackInProgress__c</fullName>
+    <defaultValue>false</defaultValue>
+    <description
+  >Chatter移行のロールバック（ChatterMigrationRollbackBatch）が実行中であることを表す。起動時に移行元・移行先の両方を true にし、finish で成功・失敗にかかわらず false に戻す。true の取引先は ChatterMigrationScheduler の候補検出とセルフヒーリング2箇所から除外され、MergeagbleFlag__c も false になるため標準マージの「重複の候補」カードが出ない。異常終了でフラグが残った場合は日次バッチ ChatterMigrationRecalcBatch が掃除する。</description>
+    <externalId>false</externalId>
+    <inlineHelpText
+  >ロールバック実行中。移行チェーンと標準マージの両方から一時的に外れる。実行中のジョブが無いのに true のままなら日次バッチが自動で戻す。</inlineHelpText>
+    <label>Chatterロールバック実行中</label>
+    <trackFeedHistory>false</trackFeedHistory>
+    <trackTrending>false</trackTrending>
+    <type>Checkbox</type>
+</CustomField>

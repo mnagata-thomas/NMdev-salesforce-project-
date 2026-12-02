@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>ImagePostError__c</fullName>
+    <description
+  >ChatterImageQueueProcessor がChatterコメントの投稿に失敗した理由。投稿が成功すると空に戻る。従来は System.debug だけで、失敗しても誰にも気づかれないまま「投稿済み」として記録されていた（画像が永久に失われる経路）。ロングテキストエリアではなくText(255)にしているのは、リストビューやレポートで「投稿に失敗した行動」を絞り込めるようにするため。ChatterMigrationLog__c.MigrationError__c と同じ型に揃えている。</description>
+    <externalId>false</externalId>
+    <inlineHelpText
+  >Chatterへの画像投稿に失敗した理由。空でない場合は調査が必要。</inlineHelpText>
+    <label>画像投稿エラー</label>
+    <length>255</length>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

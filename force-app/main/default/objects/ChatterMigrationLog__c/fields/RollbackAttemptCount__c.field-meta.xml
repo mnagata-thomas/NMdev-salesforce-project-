@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RollbackAttemptCount__c</fullName>
+    <description
+  >このログに対してロールバックを試行した回数。ChatterMigrationRollbackBatch が実行ごとに +1 する。「1回失敗した」と「何度も失敗して詰まっている」を区別するために設ける。RolledBack__c = false かつ RollbackError__c が非null のログでこの値が大きいものが要対応。</description>
+    <externalId>false</externalId>
+    <inlineHelpText
+  >ロールバックを試行した回数。値が大きく RolledBack__c が false のままなら詰まっている。</inlineHelpText>
+    <label>ロールバック試行回数</label>
+    <precision>18</precision>
+    <required>false</required>
+    <scale>0</scale>
+    <trackTrending>false</trackTrending>
+    <type>Number</type>
+    <unique>false</unique>
+</CustomField>

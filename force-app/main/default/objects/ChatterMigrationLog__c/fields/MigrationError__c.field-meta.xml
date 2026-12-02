@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>MigrationError__c</fullName>
+    <description
+  >Chatter移行バッチ（Step1.5 / Step2 / Step3）で発生した失敗理由。フェーズ名と代表エラーを記録する。値が入っているレコードは移行が完了していない可能性があるため調査対象になる。ロングテキストエリアではなくText(255)にしているのは、リストビューやレポートで「エラーが入っているログ」を絞り込めるようにするため（ロングテキストエリアはSOQL・レポートのフィルタに使えない）。既存のRollbackError__cと同じ型に揃えている。</description>
+    <externalId>false</externalId>
+    <inlineHelpText
+  >移行バッチで発生した失敗理由。空でない場合は調査が必要。</inlineHelpText>
+    <label>移行エラー</label>
+    <length>255</length>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

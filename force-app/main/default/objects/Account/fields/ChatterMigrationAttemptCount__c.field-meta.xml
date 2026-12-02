@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>ChatterMigrationAttemptCount__c</fullName>
+    <description
+  >Chatter移行チェーンが「移行完了フラグ（ChatterMigrated__c）の更新に失敗した」回数。ChatterMigrationStep3Batch.finish が加算する。上限（ChatterMigrationCounterRecalc.RETRY_LIMIT）に達すると ChatterMigrationScheduler の候補抽出から除外され、自動再試行が止まる。恒久的に失敗する原因があると1分ごとにチェーンが回り通知メールが飛び続けるため、その歯止めとして設ける。原因を解消したら0に戻すか、マージCRMコードを再設定する（Account_U_ResetChatterMigratedFlag が0に戻す）。</description>
+    <externalId>false</externalId>
+    <inlineHelpText
+  >移行完了フラグの更新に失敗した回数。上限に達すると自動再試行が止まる。原因を解消したら0に戻す。</inlineHelpText>
+    <label>Chatter移行試行回数</label>
+    <precision>18</precision>
+    <required>false</required>
+    <scale>0</scale>
+    <trackTrending>false</trackTrending>
+    <type>Number</type>
+    <unique>false</unique>
+</CustomField>
